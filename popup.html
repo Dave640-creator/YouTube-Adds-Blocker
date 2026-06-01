@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>YouTube Ad Blocker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 300px; font-family: 'Segoe UI', system-ui, sans-serif; background: #0f0f0f; color: #fff; }
+    .header { background: #ff0000; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
+    .logo { width: 30px; height: 30px; background: #fff; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .logo svg { width: 20px; height: 20px; }
+    .header h1 { font-size: 14px; font-weight: 700; }
+    .header p { font-size: 11px; opacity: 0.85; margin-top: 1px; }
+    .body { padding: 14px 16px; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; background: #1a1a1a; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+    .toggle-label { font-size: 13px; font-weight: 600; }
+    .toggle-sublabel { font-size: 11px; color: #888; margin-top: 2px; }
+    .toggle { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
+    .toggle input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: #333; border-radius: 24px; cursor: pointer; transition: background 0.2s; }
+    .slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: transform 0.2s; }
+    input:checked + .slider { background: #ff0000; }
+    input:checked + .slider::before { transform: translateX(20px); }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .stat-card { background: #1a1a1a; border-radius: 10px; padding: 12px; text-align: center; }
+    .stat-num { font-size: 22px; font-weight: 700; color: #ff4444; }
+    .stat-label { font-size: 10px; color: #666; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
+    .features { background: #1a1a1a; border-radius: 10px; overflow: hidden; }
+    .fi { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #2a2a2a; font-size: 12px; color: #ccc; }
+    .fi:last-child { border-bottom: none; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #ff4444; flex-shrink: 0; }
+    .dot.g { background: #44ff88; }
+    .status { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; background: #1a1a1a; border-radius: 8px; padding: 6px; margin-bottom: 12px; color: #aaa; }
+    .sdot { width: 7px; height: 7px; border-radius: 50%; background: #44ff88; }
+    .sdot.off { background: #555; }
+    .reset-btn { width: 100%; background: #1a1a1a; color: #555; border: none; border-radius: 8px; padding: 8px; font-size: 11px; cursor: pointer; margin-top: 10px; }
+    .reset-btn:hover { color: #aaa; }
+    .footer { padding: 8px 16px; font-size: 10px; color: #333; text-align: center; border-top: 1px solid #1a1a1a; }
+  </style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">
+    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+      <rect width="24" height="24" rx="4" fill="#ff0000"/>
+      <polygon points="9,7 19,12 9,17" fill="white"/>
+      <line x1="4" y1="4" x2="20" y2="20" stroke="white" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <div>
+    <h1>YouTube Ad Blocker</h1>
+    <p>v2.0 — Network + DOM blocking</p>
+  </div>
+</div>
+
+<div class="body">
+  <div class="status">
+    <div class="sdot" id="sdot"></div>
+    <span id="stext">Active — blocking ads</span>
+  </div>
+
+  <div class="toggle-row">
+    <div>
+      <div class="toggle-label">Ad Blocker</div>
+      <div class="toggle-sublabel">Enable or disable</div>
+    </div>
+    <label class="toggle">
+      <input type="checkbox" id="tog" checked />
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card">
+      <div class="stat-num" id="bc">0</div>
+      <div class="stat-label">Ads Hidden</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="sc">0</div>
+      <div class="stat-label">Ads Skipped</div>
+    </div>
+  </div>
+
+  <div class="features">
+    <div class="fi"><div class="dot"></div>Pre-roll &amp; mid-roll video ads</div>
+    <div class="fi"><div class="dot"></div>Auto-skip + fast-forward ads</div>
+    <div class="fi"><div class="dot"></div>Network-level ad URL blocking</div>
+    <div class="fi"><div class="dot"></div>Overlay &amp; banner ads</div>
+    <div class="fi"><div class="dot g"></div>Sponsored search results</div>
+    <div class="fi"><div class="dot g"></div>Promoted feed videos</div>
+  </div>
+
+  <button class="reset-btn" id="rb">Reset statistics</button>
+</div>
+
+<div class="footer">Refresh YouTube after installing &bull; v2.0</div>
+<script src="popup.js"></script>
+</body>
+</html>
