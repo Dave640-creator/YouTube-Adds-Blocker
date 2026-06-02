@@ -2,98 +2,304 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>YouTube Ad Blocker</title>
+  <title>Web Enhancer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { width: 300px; font-family: 'Segoe UI', system-ui, sans-serif; background: #0f0f0f; color: #fff; }
-    .header { background: #ff0000; padding: 14px 16px; display: flex; align-items: center; gap: 10px; }
-    .logo { width: 30px; height: 30px; background: #fff; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .logo svg { width: 20px; height: 20px; }
-    .header h1 { font-size: 14px; font-weight: 700; }
-    .header p { font-size: 11px; opacity: 0.85; margin-top: 1px; }
-    .body { padding: 14px 16px; }
-    .toggle-row { display: flex; align-items: center; justify-content: space-between; background: #1a1a1a; border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
-    .toggle-label { font-size: 13px; font-weight: 600; }
-    .toggle-sublabel { font-size: 11px; color: #888; margin-top: 2px; }
-    .toggle { position: relative; width: 44px; height: 24px; flex-shrink: 0; }
-    .toggle input { opacity: 0; width: 0; height: 0; }
-    .slider { position: absolute; inset: 0; background: #333; border-radius: 24px; cursor: pointer; transition: background 0.2s; }
-    .slider::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: white; border-radius: 50%; transition: transform 0.2s; }
-    input:checked + .slider { background: #ff0000; }
-    input:checked + .slider::before { transform: translateX(20px); }
-    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-    .stat-card { background: #1a1a1a; border-radius: 10px; padding: 12px; text-align: center; }
-    .stat-num { font-size: 22px; font-weight: 700; color: #ff4444; }
-    .stat-label { font-size: 10px; color: #666; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
-    .features { background: #1a1a1a; border-radius: 10px; overflow: hidden; }
-    .fi { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid #2a2a2a; font-size: 12px; color: #ccc; }
-    .fi:last-child { border-bottom: none; }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: #ff4444; flex-shrink: 0; }
-    .dot.g { background: #44ff88; }
-    .status { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 11px; background: #1a1a1a; border-radius: 8px; padding: 6px; margin-bottom: 12px; color: #aaa; }
-    .sdot { width: 7px; height: 7px; border-radius: 50%; background: #44ff88; }
-    .sdot.off { background: #555; }
-    .reset-btn { width: 100%; background: #1a1a1a; color: #555; border: none; border-radius: 8px; padding: 8px; font-size: 11px; cursor: pointer; margin-top: 10px; }
-    .reset-btn:hover { color: #aaa; }
-    .footer { padding: 8px 16px; font-size: 10px; color: #333; text-align: center; border-top: 1px solid #1a1a1a; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0c0c0e;
+      --bg2: #141416;
+      --bg3: #1c1c1f;
+      --border: rgba(255,255,255,0.07);
+      --accent: #1db954;
+      --accent2: #17a348;
+      --text: #f0f0f0;
+      --muted: #666;
+      --muted2: #444;
+      --danger: #e05c5c;
+      --speed: #7b6ef6;
+    }
+
+    body {
+      width: 320px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 13px;
+    }
+
+    /* Header */
+    .header {
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      background: var(--bg3);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border);
+    }
+    .brand-icon svg { width: 14px; height: 14px; }
+    .brand-name { font-weight: 600; font-size: 13px; letter-spacing: -0.2px; }
+    .brand-sub { font-size: 10px; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 1px; }
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 4px 10px;
+      font-size: 11px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .status-pill.active { border-color: rgba(29,185,84,0.3); color: var(--accent); }
+    .status-pill.active .sdot { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+    .sdot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted2); transition: all 0.3s; }
+
+    /* Master toggle */
+    .master {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .master-label { font-weight: 500; font-size: 13px; }
+    .master-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+    /* Stats row */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 1px;
+      background: var(--border);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+    .stat {
+      background: var(--bg);
+      padding: 10px 12px;
+      text-align: center;
+    }
+    .stat-num {
+      font-family: 'DM Mono', monospace;
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .stat-num.purple { color: var(--speed); }
+    .stat-num.blue { color: #5bc4f5; }
+    .stat-lbl { font-size: 9px; color: var(--muted); margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+
+    /* Sections */
+    .section {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-title {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      margin-bottom: 8px;
+      font-family: 'DM Mono', monospace;
+    }
+
+    /* Toggle rows */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 0;
+    }
+    .toggle-row + .toggle-row { border-top: 1px solid rgba(255,255,255,0.04); }
+    .tl { font-size: 12px; color: #ccc; }
+    .tl span { font-size: 10px; color: var(--muted); display: block; margin-top: 1px; }
+
+    /* Switch */
+    .switch { position: relative; width: 36px; height: 20px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .knob {
+      position: absolute; inset: 0; background: var(--bg3);
+      border-radius: 20px; cursor: pointer;
+      border: 1px solid var(--border);
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .knob::before {
+      content: ''; position: absolute;
+      width: 14px; height: 14px; left: 2px; top: 2px;
+      background: var(--muted); border-radius: 50%;
+      transition: transform 0.2s, background 0.2s;
+    }
+    input:checked + .knob { background: rgba(29,185,84,0.2); border-color: rgba(29,185,84,0.5); }
+    input:checked + .knob::before { transform: translateX(16px); background: var(--accent); }
+
+    /* Speed control */
+    .speed-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .speed-btn {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--muted);
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      padding: 5px 2px;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s;
+    }
+    .speed-btn:hover { border-color: var(--speed); color: var(--speed); }
+    .speed-btn.active { background: rgba(123,110,246,0.15); border-color: var(--speed); color: var(--speed); }
+
+    /* Watch time display */
+    .watch-bar {
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .watch-time-val {
+      font-family: 'DM Mono', monospace;
+      font-size: 15px;
+      color: #5bc4f5;
+    }
+    .watch-time-lbl { font-size: 10px; color: var(--muted); }
+
+    /* Footer */
+    .footer {
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .reset-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11px;
+      cursor: pointer;
+      font-family: 'DM Mono', monospace;
+      transition: all 0.15s;
+    }
+    .reset-btn:hover { border-color: var(--danger); color: var(--danger); }
+    .ver { font-size: 10px; color: var(--muted2); font-family: 'DM Mono', monospace; }
   </style>
 </head>
 <body>
+
 <div class="header">
-  <div class="logo">
-    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-      <rect width="24" height="24" rx="4" fill="#ff0000"/>
-      <polygon points="9,7 19,12 9,17" fill="white"/>
-      <line x1="4" y1="4" x2="20" y2="20" stroke="white" stroke-width="3" stroke-linecap="round"/>
-    </svg>
-  </div>
-  <div>
-    <h1>YouTube Ad Blocker</h1>
-    <p>v2.0 — Network + DOM blocking</p>
-  </div>
-</div>
-
-<div class="body">
-  <div class="status">
-    <div class="sdot" id="sdot"></div>
-    <span id="stext">Active — blocking ads</span>
-  </div>
-
-  <div class="toggle-row">
+  <div class="brand">
+    <div class="brand-icon">
+      <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 1.5C4.41 1.5 1.5 4.41 1.5 8S4.41 14.5 8 14.5 14.5 11.59 14.5 8 11.59 1.5 8 1.5Z" stroke="#1db954" stroke-width="1.2"/>
+        <path d="M6 5.5L11 8L6 10.5V5.5Z" fill="#1db954"/>
+      </svg>
+    </div>
     <div>
-      <div class="toggle-label">Ad Blocker</div>
-      <div class="toggle-sublabel">Enable or disable</div>
-    </div>
-    <label class="toggle">
-      <input type="checkbox" id="tog" checked />
-      <span class="slider"></span>
-    </label>
-  </div>
-
-  <div class="stats">
-    <div class="stat-card">
-      <div class="stat-num" id="bc">0</div>
-      <div class="stat-label">Ads Hidden</div>
-    </div>
-    <div class="stat-card">
-      <div class="stat-num" id="sc">0</div>
-      <div class="stat-label">Ads Skipped</div>
+      <div class="brand-name">Web Enhancer</div>
+      <div class="brand-sub">v3.0 · performance mode</div>
     </div>
   </div>
-
-  <div class="features">
-    <div class="fi"><div class="dot"></div>Pre-roll &amp; mid-roll video ads</div>
-    <div class="fi"><div class="dot"></div>Auto-skip + fast-forward ads</div>
-    <div class="fi"><div class="dot"></div>Network-level ad URL blocking</div>
-    <div class="fi"><div class="dot"></div>Overlay &amp; banner ads</div>
-    <div class="fi"><div class="dot g"></div>Sponsored search results</div>
-    <div class="fi"><div class="dot g"></div>Promoted feed videos</div>
+  <div class="status-pill active" id="statusPill">
+    <div class="sdot" id="sdot"></div>
+    <span id="statusText">on</span>
   </div>
-
-  <button class="reset-btn" id="rb">Reset statistics</button>
 </div>
 
-<div class="footer">Refresh YouTube after installing &bull; v2.0</div>
+<div class="master">
+  <div>
+    <div class="master-label">Enhancement Engine</div>
+    <div class="master-sub">Toggle all optimizations</div>
+  </div>
+  <label class="switch">
+    <input type="checkbox" id="masterToggle" checked />
+    <span class="knob"></span>
+  </label>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat-num" id="bc">0</div>
+    <div class="stat-lbl">Blocked</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num" id="sc">0</div>
+    <div class="stat-lbl">Skipped</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num purple" id="spc">0</div>
+    <div class="stat-lbl">Sponsors</div>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Ad Control</div>
+  <div class="toggle-row">
+    <div class="tl">Auto-Skip Ads <span>Mutes & fast-forwards instantly</span></div>
+    <label class="switch"><input type="checkbox" id="togMute" checked /><span class="knob"></span></label>
+  </div>
+  <div class="toggle-row">
+    <div class="tl">Sponsor Detector <span>Skip chapter-marked sponsors</span></div>
+    <label class="switch"><input type="checkbox" id="togSponsor" checked /><span class="knob"></span></label>
+  </div>
+  <div class="toggle-row">
+    <div class="tl">Hide Endcards <span>Remove end-of-video clutter</span></div>
+    <label class="switch"><input type="checkbox" id="togEndcard" /><span class="knob"></span></label>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Playback Speed</div>
+  <div class="speed-grid" id="speedGrid">
+    <button class="speed-btn" data-speed="0.75">0.75×</button>
+    <button class="speed-btn active" data-speed="1">1×</button>
+    <button class="speed-btn" data-speed="1.25">1.25×</button>
+    <button class="speed-btn" data-speed="1.5">1.5×</button>
+    <button class="speed-btn" data-speed="2">2×</button>
+  </div>
+</div>
+
+<div class="section">
+  <div class="section-title">Watch Time Today</div>
+  <div class="watch-bar">
+    <div class="watch-time-lbl">Time watching (excl. ads)</div>
+    <div class="watch-time-val" id="watchDisplay">0m</div>
+  </div>
+</div>
+
+<div class="footer">
+  <button class="reset-btn" id="rb">reset stats</button>
+  <div class="ver">web-enhancer · build 300</div>
+</div>
+
 <script src="popup.js"></script>
 </body>
 </html>

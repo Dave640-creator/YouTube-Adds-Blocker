@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "YouTube Ad Blocker",
-  "version": "2.0.0",
-  "description": "Blocks and skips YouTube ads automatically.",
+  "name": "Web Enhancer",
+  "version": "3.0.0",
+  "description": "Enhances your web browsing experience with performance and usability improvements.",
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestWithHostAccess",
