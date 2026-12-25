@@ -13,8 +13,9 @@
     '/youtubei/v1/log_event'
   ];
 
-  function isBlocked(url) {
-    if (typeof url !== 'string') return false;
+  function isBlocked(input) {
+    if (document.documentElement.dataset.weEnabled === '0') return false;
+    const url = String(input);
     return BLOCKED_PATTERNS.some(p => url.includes(p));
   }
 

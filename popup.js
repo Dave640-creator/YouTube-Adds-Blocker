@@ -73,32 +73,32 @@ speedGrid.addEventListener('click', (e) => {
   chrome.storage.local.set({ defaultSpeed: speed });
   setActiveSpeed(speed);
 
-  // Apply immediately to active tab
-  chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-    if (tabs[0]) {
-      chrome.scripting.executeScript({
-        target: { tabId: tabs[0].id },
-        func: (s) => {
-          const v = document.querySelector('video');
-          if (v) v.playbackRate = s;
-        },
-        args: [speed]
-      }).catch(() => {});
-    }
-  });
 });
 
 rb.addEventListener('click', () => {
-  chrome.storage.local.set({ adsBlocked: 0, adsSkipped: 0, sponsorSkipped: 0, watchTime: 0 });
+  chrome.storage.local.set({ adsBlocked: 0, adsSkipped: 0, sponsorSkipped: 0, watchTime: 0, adsDetected: 0, failedAds: 0, daily: {} });
   bc.textContent = '0';
   sc.textContent = '0';
   spc.textContent = '0';
   watchDisplay.textContent = '0m';
 });
 
-// Live refresh watch time
-setInterval(() => {
-  chrome.storage.local.get(['watchTime'], (d) => {
+// Detection summary, updated only when storage changes
+const summary = document.body.appendChild(document.createElement('p'));
+summary.style.cssText = 'margin:8px 12px;font-size:11px;opacity:.7;text-align:center';
+
+function renderStats() {
+  chrome.storage.local.get(['adsBlocked', 'adsSkipped', 'sponsorSkipped', 'watchTime', 'adsDetected', 'failedAds', 'daily'], (d) => {
+    bc.textContent = d.adsBlocked || 0;
+    sc.textContent = d.adsSkipped || 0;
+    spc.textContent = d.sponsorSkipped || 0;
     watchDisplay.textContent = formatTime(d.watchTime || 0);
+    const since = new Date(Date.now() - 6 * 864e5).toLocaleDateString('en-CA');
+    const today = new Date().toLocaleDateString('en-CA');
+    const week = Object.entries(d.daily || {}).filter(([day]) => day >= since)
+      .reduce((n, [, v]) => n + (v.adsSkipped || 0), 0);
+    summary.textContent = `Video ads: ${d.adsDetected || 0} detected, ${d.failedAds || 0} failed · skipped today ${d.daily?.[today]?.adsSkipped || 0}, 7 days ${week}`;
   });
-}, 2000);
+}
+chrome.storage.onChanged.addListener(renderStats);
+renderStats();

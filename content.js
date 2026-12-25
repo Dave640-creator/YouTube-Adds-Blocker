@@ -7,36 +7,8 @@
   script.onload = () => script.remove();
   (document.head || document.documentElement).appendChild(script);
 
-  // ============================================================
-  // STATE
-  // ============================================================
-  let settings = {
-    enabled: true,
-    adsBlocked: 0,
-    adsSkipped: 0,
-    sponsorSkipped: 0,
-    watchTime: 0,
-    defaultSpeed: 1,
-    sponsorBlock: true,
-    muteAds: true,
-    hideEndcards: false
-  };
+  let settings = { enabled: true, defaultSpeed: 1, sponsorBlock: true, muteAds: true, hideEndcards: false };
 
-  chrome.storage.local.get(null, (d) => {
-    Object.assign(settings, d);
-    applySpeed();
-    applyEndcardHide();
-  });
-
-  chrome.storage.onChanged.addListener((changes) => {
-    for (const [k, v] of Object.entries(changes)) settings[k] = v.newValue;
-    applySpeed();
-    if (changes.hideEndcards) applyEndcardHide();
-  });
-
-  // ============================================================
-  // SELECTORS
-  // ============================================================
   const PAGE_AD_SELECTORS = [
     '#masthead-ad','ytd-banner-promo-renderer','ytd-statement-banner-renderer',
     'ytd-ad-slot-renderer','ytd-in-feed-ad-layout-renderer',
@@ -53,7 +25,6 @@
     '.ytp-ad-image-overlay',
     '.ytp-ad-player-overlay-instream-info',
     '.ytp-ad-visit-advertiser-button',
-    '.ytp-ce-covering-overlay',
     '#player-ads',
     '.ytp-ad-progress-list',
     '.ytp-ad-simple-ad-badge',
@@ -82,20 +53,11 @@
     '.ytp-chrome-bottom .ytp-ad-skip-button-modern',
   ];
 
-  // ★ NEW: Skip button selectors — mas comprehensive
+  // Only real skip buttons, searched inside the player
   const SKIP_SELECTORS = [
-    '.ytp-skip-ad-button',
-    '.ytp-ad-skip-button',
-    '.ytp-ad-skip-button-modern',
-    '.ytp-ad-skip-button-container button',
-    '.ytp-ad-skip-ad-slot button',
-    '[class*="skip-ad"]',
-    '[class*="skip_ad"]',
-    '.ytp-ad-action-interstitial-skip-button',
-    // ★ yung "Skip ▶|" button sa screenshot mo
-    '.ytp-ad-overlay-skip-button',
-    'button.ytp-ad-skip-button-modern',
-    '[id*="skip"]',
+    '.ytp-skip-ad-button', '.ytp-ad-skip-button', '.ytp-ad-skip-button-modern',
+    '.ytp-ad-skip-button-container button', '.ytp-ad-skip-ad-slot button',
+    '.ytp-ad-action-interstitial-skip-button', '.ytp-ad-overlay-skip-button',
   ];
 
   const ENDCARD_SELECTORS = [
@@ -103,282 +65,118 @@
     '.ytp-endscreen-element','#movie_player .ytp-ce-element',
   ];
 
-  const SPONSOR_KEYWORDS = [
-    'sponsor','sponsored','advertisement','promotion','promoted',
-    'paid partnership','affiliate','merch','merchandise','promo code','coupon'
-  ];
+  const SPONSOR_PATTERN = /\b(sponsor(ed|ship)?|advertisement|paid partnership|promo code)\b/i;
 
-  // ============================================================
-  // HELPERS
-  // ============================================================
-  function isAdPlaying() {
-    const player = document.querySelector('#movie_player, .html5-video-player');
-    if (!player) return false;
-    return (
-      player.classList.contains('ad-showing') ||
-      player.classList.contains('ad-interrupting') ||
-      !!document.querySelector('.ytp-ad-action-interstitial') ||
-      !!document.querySelector('.video-ads.ytp-player-content ytd-player-legacy-desktop-watch-ads-renderer') ||
-      !!document.querySelector('.ytp-ad-player-overlay-instream-info')
-    );
-  }
+  const getPlayer = () => document.querySelector('#movie_player, .html5-video-player');
+  const getVideo = () => getPlayer()?.querySelector('video') || null;
+  // Only YouTube's own player state counts: leftover ad elements must never cause a seek
+  const isAdPlaying = () => !!getPlayer()?.matches('.ad-showing, .ad-interrupting');
+  const bump = key => { try { chrome.runtime.sendMessage({ type: 'bump', key }); } catch (e) {} };
 
-  function getVideo() {
-    return document.querySelector('video');
-  }
-
-  // ============================================================
-  // ★ INSTANT SKIP ENGINE ★
-  // ============================================================
-  let adKillInterval = null;
-  let adKillActive = false;
+  // ---------- Ad handling ----------
+  let ad = null; // { video, muted, rate, timer, ticks, failed }
 
   function killAd() {
-    if (!settings.enabled || adKillActive) return;
-    if (!isAdPlaying()) return;
-
-    adKillActive = true;
+    if (!settings.enabled || ad || !isAdPlaying()) return;
     const video = getVideo();
-
-    // Step 1: mute + max speed instantly
-    if (video) {
-      video.muted = true;
-      video.volume = 0;
-      video.playbackRate = 16;
-    }
-
-    // Step 2: hide ALL ad overlays immediately
-    hideAllAdOverlays();
-
-    // Step 3: try clicking skip button immediately
-    tryClickSkip();
-
-    // Step 4: hammer loop every 50ms
-    let tries = 0;
-    adKillInterval = setInterval(() => {
-      tries++;
-
-      if (!isAdPlaying() || tries > 120) {
-        clearInterval(adKillInterval);
-        adKillInterval = null;
-        adKillActive = false;
-        const v = getVideo();
-        if (v) {
-          v.muted = false;
-          v.volume = 1;
-          v.playbackRate = settings.defaultSpeed || 1;
-        }
-        return;
-      }
-
-      // Always try skip button first
-      if (tryClickSkip()) return;
-
-      // Hide overlays every tick
-      hideAllAdOverlays();
-
-      // Seek to end
-      const v = getVideo();
-      if (v && v.duration && !isNaN(v.duration) && v.duration > 0) {
-        try { v.currentTime = v.duration; } catch(e) {}
-      }
-    }, 50);
-
-    settings.adsSkipped++;
-    chrome.storage.local.set({ adsSkipped: settings.adsSkipped });
+    if (!video) return;
+    ad = { video, muted: video.muted, rate: video.playbackRate, ticks: 0, failed: false };
+    ad.timer = setInterval(tick, 250);
+    bump('adsDetected');
+    tick();
   }
 
-  function hideAllAdOverlays() {
-    for (const sel of PLAYER_AD_OVERLAY_SELECTORS) {
-      try {
-        document.querySelectorAll(sel).forEach(el => {
-          el.style.setProperty('display', 'none', 'important');
-          el.style.setProperty('visibility', 'hidden', 'important');
-          el.style.setProperty('opacity', '0', 'important');
-          el.style.setProperty('pointer-events', 'none', 'important');
-        });
-      } catch(e) {}
+  function tick() {
+    if (!ad) return;
+    if (!settings.enabled) return endAd(false);
+    if (!isAdPlaying()) return endAd(!ad.failed);
+    if (ad.failed) return;
+    if (++ad.ticks > 60) { // still showing after ~15s: give up and restore
+      ad.failed = true;
+      bump('failedAds');
+      return restore();
     }
+    const v = getVideo();
+    if (!v) return;
+    if (settings.muteAds) v.muted = true;
+    v.playbackRate = 16;
+    if (tryClickSkip()) return;
+    if (Number.isFinite(v.duration) && v.currentTime < v.duration - 0.5) v.currentTime = v.duration;
+  }
 
-    // ★ Also hide anything with "sponsored" or "ad" in its class at player level
-    try {
-      document.querySelectorAll('[class*="ytp-ad"]').forEach(el => {
-        el.style.setProperty('display', 'none', 'important');
-      });
-    } catch(e) {}
+  function restore() {
+    const v = getVideo() || ad.video;
+    v.muted = ad.muted;
+    v.playbackRate = ad.rate;
+  }
+
+  function endAd(handled) {
+    clearInterval(ad.timer);
+    if (!ad.failed) restore();
+    ad = null;
+    if (handled) bump('adsSkipped');
+    applySpeed(false);
   }
 
   function tryClickSkip() {
-    for (const sel of SKIP_SELECTORS) {
-      const btn = document.querySelector(sel);
-      if (btn) {
-        try {
-          btn.click();
-          btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-          const v = getVideo();
-          if (v) { v.muted = false; v.volume = 1; v.playbackRate = settings.defaultSpeed || 1; }
-          if (adKillInterval) { clearInterval(adKillInterval); adKillInterval = null; adKillActive = false; }
-          return true;
-        } catch(e) {}
-      }
-    }
-    return false;
-  }
-
-  // ============================================================
-  // PLAYER CLASS OBSERVER — fastest ad detection
-  // ============================================================
-  function setupPlayerObserver() {
-    const player = document.querySelector('#movie_player, .html5-video-player');
-    if (!player) return false;
-    if (player.__weObserving) return true;
-    player.__weObserving = true;
-
-    new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        if (m.type === 'attributes' && m.attributeName === 'class') {
-          if (isAdPlaying()) killAd();
-        }
-      }
-    }).observe(player, { attributes: true, attributeFilter: ['class'] });
-
+    const btn = getPlayer()?.querySelector(SKIP_SELECTORS.join(','));
+    if (!btn) return false;
+    btn.click();
     return true;
   }
 
-  // ============================================================
-  // VIDEO EVENT LISTENERS
-  // ============================================================
-  function setupVideoListeners() {
-    const video = getVideo();
-    if (!video || video.__weListening) return;
-    video.__weListening = true;
-
-    video.addEventListener('loadstart', () => {
-      if (isAdPlaying()) killAd();
-    }, true);
-
-    video.addEventListener('playing', () => {
-      if (isAdPlaying()) killAd();
-    }, true);
-
-    video.addEventListener('timeupdate', () => {
-      if (!settings.enabled || !isAdPlaying()) return;
-      if (video.duration && !isNaN(video.duration) && video.duration > 0) {
-        if (video.currentTime < video.duration - 0.5) {
-          try { video.currentTime = video.duration; } catch(e) {}
-        }
-      }
-    }, true);
+  // ---------- CSS hiding (removed instantly when disabled) ----------
+  function setStyle(id, css) {
+    let el = document.getElementById(id);
+    if (!css) { el?.remove(); return; }
+    if (!el) {
+      el = document.createElement('style');
+      el.id = id;
+      (document.head || document.documentElement).appendChild(el);
+    }
+    el.textContent = css;
   }
 
-  // ============================================================
-  // SKIP BUTTON OBSERVER — click the instant it appears in DOM
-  // ============================================================
-  function setupSkipButtonObserver() {
-    new MutationObserver(() => {
-      if (!settings.enabled) return;
-      // ★ Always check for skip button even without isAdPlaying check
-      // kasi yung overlay ads hindi palaging nag-ttrigger ng ad-showing class
-      if (tryClickSkip()) return;
-      if (isAdPlaying()) killAd();
-    }).observe(document.documentElement, {
-      childList: true,
-      subtree: true
+  const hideRule = list => list.map(s => s + '{display:none!important}').join('');
+
+  function applyStyles() {
+    setStyle('web-enhancer-ad-style', settings.enabled && hideRule([...PAGE_AD_SELECTORS, ...PLAYER_AD_OVERLAY_SELECTORS]));
+    setStyle('web-enhancer-endcard-style', settings.enabled && settings.hideEndcards && hideRule(ENDCARD_SELECTORS));
+  }
+
+  // ---------- Banner counting: each element once ----------
+  const counted = new WeakSet();
+  function countPageAds() {
+    document.querySelectorAll('ytd-ad-slot-renderer, ytd-banner-promo-renderer, ytd-display-ad-renderer, ytd-promoted-video-renderer').forEach(el => {
+      if (counted.has(el)) return;
+      counted.add(el);
+      bump('adsBlocked');
     });
   }
 
-  // ============================================================
-  // PAGE AD HIDER
-  // ============================================================
-  function hidePageAds() {
-    if (!settings.enabled) return;
-    let found = false;
-    for (const sel of PAGE_AD_SELECTORS) {
-      try {
-        document.querySelectorAll(sel).forEach(el => {
-          if (el.style.display !== 'none') {
-            el.style.setProperty('display', 'none', 'important');
-            found = true;
-          }
-        });
-      } catch(e) {}
-    }
-    if (found) {
-      settings.adsBlocked++;
-      chrome.storage.local.set({ adsBlocked: settings.adsBlocked });
-    }
-    document.querySelectorAll('.ytp-ad-overlay-close-button').forEach(b => {
-      try { b.click(); } catch(e) {}
-    });
+  // ---------- Speed: applied on new video or setting change only ----------
+  function applySpeed(force) {
+    const v = getVideo();
+    const speed = settings.defaultSpeed || 1;
+    if (!settings.enabled || !v || isAdPlaying() || (!force && speed === 1)) return;
+    v.playbackRate = speed;
   }
 
-  // ============================================================
-  // SPEED CONTROL
-  // ============================================================
-  function applySpeed() {
-    if (!settings.enabled) return;
-    const video = getVideo();
-    if (!video || isAdPlaying()) return;
-    const target = settings.defaultSpeed || 1;
-    if (video.playbackRate !== target) video.playbackRate = target;
-  }
-
-  // ============================================================
-  // ENDCARD HIDE
-  // ============================================================
-  function applyEndcardHide() {
-    const id = 'web-enhancer-endcard-style';
-    const existing = document.getElementById(id);
-    if (settings.hideEndcards) {
-      if (!existing) {
-        const s = document.createElement('style');
-        s.id = id;
-        s.textContent = ENDCARD_SELECTORS.join(', ') + ' { display: none !important; }';
-        (document.head || document.documentElement).appendChild(s);
-      }
-    } else {
-      if (existing) existing.remove();
-    }
-  }
-
-  // ============================================================
-  // WATCH TIME TRACKER
-  // ============================================================
-  setInterval(() => {
-    const video = getVideo();
-    if (video && !video.paused && !isAdPlaying()) {
-      settings.watchTime = (settings.watchTime || 0) + 1;
-      chrome.storage.local.set({ watchTime: settings.watchTime });
-    }
-  }, 1000);
-
-  // ============================================================
-  // SPONSOR SEGMENT DETECTOR
-  // ============================================================
-  let lastSponsorCheck = -1;
+  // ---------- Sponsor chapters: one 30s jump per chapter ----------
+  const skippedChapters = new Set();
   function checkSponsorSegments() {
-    if (!settings.enabled || !settings.sponsorBlock) return;
-    const video = getVideo();
-    if (!video || isAdPlaying()) return;
-    const t = Math.floor(video.currentTime);
-    if (t === lastSponsorCheck) return;
-    lastSponsorCheck = t;
-    const chapterTitle = document.querySelector('.ytp-chapter-title-content');
-    if (!chapterTitle) return;
-    const title = chapterTitle.textContent.toLowerCase();
-    if (SPONSOR_KEYWORDS.some(k => title.includes(k))) {
-      try {
-        video.currentTime = Math.min(video.currentTime + 30, video.duration - 1);
-        settings.sponsorSkipped++;
-        chrome.storage.local.set({ sponsorSkipped: settings.sponsorSkipped });
-        showToast('⚡ Sponsor skipped');
-      } catch(e) {}
-    }
+    if (!settings.enabled || !settings.sponsorBlock || isAdPlaying()) return;
+    const v = getVideo();
+    const title = getPlayer()?.querySelector('.ytp-chapter-title-content')?.textContent || '';
+    if (!v || !SPONSOR_PATTERN.test(title) || !Number.isFinite(v.duration)) return;
+    const key = location.search + title;
+    if (skippedChapters.has(key)) return;
+    skippedChapters.add(key);
+    v.currentTime = Math.min(v.currentTime + 30, v.duration - 1);
+    bump('sponsorSkipped');
+    showToast('⚡ Sponsor skipped');
   }
 
-  // ============================================================
-  // TOAST
-  // ============================================================
   function showToast(msg) {
     const old = document.getElementById('web-enhancer-toast');
     if (old) old.remove();
@@ -396,57 +194,61 @@
     setTimeout(() => t.remove(), 2000);
   }
 
-  // ============================================================
-  // INIT & MAIN LOOP
-  // ============================================================
-  let playerObserverReady = false;
+  // ---------- Wiring ----------
+  const watched = new WeakSet();
+  const playerObserver = new MutationObserver(() => { killAd(); tick(); });
+  let pending = null;
+  function scan() {
+    pending = null;
+    if (!settings.enabled) return;
+    const p = getPlayer();
+    if (p && !watched.has(p)) {
+      watched.add(p);
+      playerObserver.observe(p, { attributes: true, attributeFilter: ['class'] });
+    }
+    killAd();
+    countPageAds();
+  }
+  const domObserver = new MutationObserver(() => { pending ??= setTimeout(scan, 300); });
 
-  function init() {
-    hidePageAds();
-    hideAllAdOverlays();
-    applyEndcardHide();
-    applySpeed();
-    checkSponsorSegments();
-    if (!playerObserverReady) playerObserverReady = setupPlayerObserver();
-    setupVideoListeners();
-    if (isAdPlaying()) killAd();
+  function applyState() {
+    document.documentElement.dataset.weEnabled = settings.enabled ? '1' : '0';
+    applyStyles();
+    domObserver.disconnect();
+    if (settings.enabled) {
+      domObserver.observe(document.documentElement, { childList: true, subtree: true });
+      scan();
+    } else {
+      playerObserver.disconnect();
+      const p = getPlayer();
+      if (p) watched.delete(p);
+      if (ad) endAd(false);
+    }
   }
 
-  new MutationObserver(() => {
-    hidePageAds();
-    hideAllAdOverlays();
-    if (!playerObserverReady) playerObserverReady = setupPlayerObserver();
-    setupVideoListeners();
-    if (isAdPlaying() && !adKillActive) killAd();
-  }).observe(document.documentElement, {
-    childList: true, subtree: true,
-    attributes: true, attributeFilter: ['class']
-  });
+  document.addEventListener('loadedmetadata', () => { applySpeed(false); killAd(); }, true);
+  document.addEventListener('timeupdate', checkSponsorSegments, true);
+  document.addEventListener('yt-navigate-finish', scan);
 
-  setupSkipButtonObserver();
-
+  // Watch time: collected per second, saved every 10s
+  let unsaved = 0;
   setInterval(() => {
-    applySpeed();
-    checkSponsorSegments();
-    hideAllAdOverlays();
-    if (!playerObserverReady) playerObserverReady = setupPlayerObserver();
-    setupVideoListeners();
-    if (isAdPlaying() && !adKillActive) killAd();
-  }, 250);
-
-  // SPA navigation
-  let lastUrl = location.href;
-  new MutationObserver(() => {
-    if (location.href !== lastUrl) {
-      lastUrl = location.href;
-      lastSponsorCheck = -1;
-      playerObserverReady = false;
-      adKillActive = false;
-      if (adKillInterval) { clearInterval(adKillInterval); adKillInterval = null; }
-      setTimeout(init, 500);
-      setTimeout(init, 1200);
+    const v = getVideo();
+    if (!settings.enabled || !v || v.paused || isAdPlaying()) return;
+    if (++unsaved >= 10) {
+      try { chrome.runtime.sendMessage({ type: 'bump', key: 'watchTime', by: unsaved }); } catch (e) {}
+      unsaved = 0;
     }
-  }).observe(document, { subtree: true, childList: true });
+  }, 1000);
 
-  init();
+  chrome.storage.local.get(settings, d => { Object.assign(settings, d); applyState(); applySpeed(false); });
+  chrome.storage.onChanged.addListener(changes => {
+    let relevant = false;
+    for (const [k, v] of Object.entries(changes)) {
+      if (k in settings) { settings[k] = v.newValue; relevant = true; }
+    }
+    if (!relevant) return;
+    applyState();
+    if (changes.defaultSpeed) applySpeed(true);
+  });
 })();
