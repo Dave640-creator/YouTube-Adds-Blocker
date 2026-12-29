@@ -7,7 +7,12 @@
   script.onload = () => script.remove();
   (document.head || document.documentElement).appendChild(script);
 
-  let settings = { enabled: true, defaultSpeed: 1, sponsorBlock: true, muteAds: true, hideEndcards: false };
+  let settings = { enabled: true, defaultSpeed: 1, sponsorBlock: true, muteAds: true, hideEndcards: false, whitelist: [] };
+
+  // This frame's host plus the hosts of any pages embedding it
+  const hosts = [location.hostname, ...Array.from(location.ancestorOrigins || [], o => { try { return new URL(o).hostname; } catch (e) { return ''; } })];
+  const isWhitelisted = () => (settings.whitelist || []).some(d => hosts.some(h => h === d || h.endsWith('.' + d)));
+  let masterEnabled = true;
 
   const PAGE_AD_SELECTORS = [
     '#masthead-ad','ytd-banner-promo-renderer','ytd-statement-banner-renderer',
@@ -212,6 +217,7 @@
   const domObserver = new MutationObserver(() => { pending ??= setTimeout(scan, 300); });
 
   function applyState() {
+    settings.enabled = masterEnabled && !isWhitelisted();
     document.documentElement.dataset.weEnabled = settings.enabled ? '1' : '0';
     applyStyles();
     domObserver.disconnect();
@@ -241,11 +247,19 @@
     }
   }, 1000);
 
-  chrome.storage.local.get(settings, d => { Object.assign(settings, d); applyState(); applySpeed(false); });
+  chrome.runtime.onMessage.addListener(msg => {
+    if (msg?.type !== 'applySpeed') return;
+    settings.defaultSpeed = msg.speed;
+    applySpeed(true);
+  });
+
+  chrome.storage.local.get(settings, d => { Object.assign(settings, d); masterEnabled = settings.enabled; applyState(); applySpeed(false); });
   chrome.storage.onChanged.addListener(changes => {
     let relevant = false;
     for (const [k, v] of Object.entries(changes)) {
-      if (k in settings) { settings[k] = v.newValue; relevant = true; }
+      if (!(k in settings)) continue;
+      if (k === 'enabled') masterEnabled = v.newValue; else settings[k] = v.newValue;
+      relevant = true;
     }
     if (!relevant) return;
     applyState();

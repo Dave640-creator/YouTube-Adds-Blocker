@@ -72,7 +72,10 @@ speedGrid.addEventListener('click', (e) => {
   const speed = parseFloat(btn.dataset.speed);
   chrome.storage.local.set({ defaultSpeed: speed });
   setActiveSpeed(speed);
-
+  // Also works when the selected speed is clicked again
+  chrome.tabs.query({ active: true, currentWindow: true }, ([tab]) => {
+    if (tab) chrome.tabs.sendMessage(tab.id, { type: 'applySpeed', speed }).catch(() => {});
+  });
 });
 
 rb.addEventListener('click', () => {
@@ -102,3 +105,50 @@ function renderStats() {
 }
 chrome.storage.onChanged.addListener(renderStats);
 renderStats();
+
+// Website whitelist
+const box = document.body.appendChild(document.createElement('div'));
+box.style.cssText = 'margin:8px 12px 12px;font-size:12px';
+box.innerHTML = `<div style="margin-bottom:4px">Excluded websites</div>
+  <div style="display:flex;gap:4px"><input id="wlInput" placeholder="example.com" aria-label="Website to exclude" style="flex:1;min-width:0"><button id="wlAdd">Add</button></div>
+  <div id="wlError" role="alert"></div><ul id="wlList" style="list-style:none;padding:0;margin:6px 0 0"></ul>`;
+const wlInput = box.querySelector('#wlInput');
+const wlError = box.querySelector('#wlError');
+
+function toDomain(text) {
+  try {
+    const host = new URL(text.includes('://') ? text : 'https://' + text).hostname.replace(/^www\./, '');
+    return /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(host) ? host : null;
+  } catch (e) { return null; }
+}
+
+function withList(change) {
+  chrome.storage.local.get({ whitelist: [] }, ({ whitelist }) => {
+    const next = change(whitelist);
+    chrome.storage.local.set({ whitelist: next }, () => renderList(next));
+  });
+}
+
+function renderList(list) {
+  box.querySelector('#wlList').replaceChildren(...list.map((domain) => {
+    const li = document.createElement('li');
+    li.style.cssText = 'display:flex;justify-content:space-between;margin-top:4px';
+    const remove = document.createElement('button');
+    remove.textContent = 'Remove';
+    remove.addEventListener('click', () => withList(l => l.filter(d => d !== domain)));
+    li.append(domain, remove);
+    return li;
+  }));
+}
+
+function addSite() {
+  const domain = toDomain(wlInput.value.trim().toLowerCase());
+  wlError.textContent = domain ? '' : 'Enter a valid domain, like example.com';
+  if (!domain) return;
+  wlInput.value = '';
+  withList(l => [...new Set([...l, domain])]);
+}
+
+box.querySelector('#wlAdd').addEventListener('click', addSite);
+wlInput.addEventListener('keydown', e => { if (e.key === 'Enter') addSite(); });
+chrome.storage.local.get({ whitelist: [] }, d => renderList(d.whitelist));

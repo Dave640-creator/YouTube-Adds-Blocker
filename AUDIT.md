@@ -12,3 +12,7 @@
 | content.js, applySpeed | Overrode your YouTube speed choice every 250ms | Apply on new video or setting change | None expected |
 | Statistics | Counted before success; tabs overwrote each other | Count after the ad ends; writes go through background | Ads played back to back count once. Old totals are kept as they were |
 | popup.js, manifest.json | Unneeded polling, script injection, `tabs` and `scripting` permissions | Removed | None expected |
+
+## v3.3.0
+- Added a website whitelist (popup, network rules, content script).
+- Fixed: clicking the already selected speed now re-applies it.

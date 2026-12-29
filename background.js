@@ -1,7 +1,7 @@
 const DEFAULTS = {
   enabled: true, adsBlocked: 0, adsSkipped: 0, adsDetected: 0, failedAds: 0,
   sponsorSkipped: 0, watchTime: 0, defaultSpeed: 1, sponsorBlock: true,
-  muteAds: true, hideEndcards: false, daily: {}
+  muteAds: true, hideEndcards: false, daily: {}, whitelist: []
 };
 
 // Adds only missing keys, so updates never reset settings or statistics
@@ -14,7 +14,14 @@ chrome.runtime.onInstalled.addListener(async () => {
 chrome.runtime.onStartup.addListener(syncState);
 
 async function syncState() {
-  const d = await chrome.storage.local.get(['enabled', 'adsBlocked', 'adsSkipped']);
+  const d = await chrome.storage.local.get(['enabled', 'adsBlocked', 'adsSkipped', 'whitelist']);
+  // Rule id 1000 lets whitelisted sites (and their frames) bypass the block rules
+  const sites = Array.isArray(d.whitelist) ? d.whitelist : [];
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: [1000],
+    addRules: sites.length ? [{ id: 1000, priority: 10, action: { type: 'allowAllRequests' },
+      condition: { requestDomains: sites, resourceTypes: ['main_frame', 'sub_frame'] } }] : []
+  });
   const on = d.enabled !== false;
   await chrome.declarativeNetRequest.updateEnabledRulesets(
     on ? { enableRulesetIds: ['ruleset_1'] } : { disableRulesetIds: ['ruleset_1'] });
@@ -24,7 +31,7 @@ async function syncState() {
 }
 
 chrome.storage.onChanged.addListener(changes => {
-  if (changes.enabled || changes.adsBlocked || changes.adsSkipped) syncState().catch(console.error);
+  if (changes.enabled || changes.whitelist || changes.adsBlocked || changes.adsSkipped) syncState().catch(console.error);
 });
 
 // All counters are written here, one at a time, so tabs cannot overwrite each other
